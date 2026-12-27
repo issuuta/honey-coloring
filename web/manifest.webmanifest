@@ -1,0 +1,11 @@
+{
+ "name": "허니 컬러링 Honey Coloring",
+ "short_name": "허니 컬러링",
+ "description": "아이가 그림을 고르고 바로 뽑는 무료 색칠 도안",
+ "start_url": "./",
+ "scope": "./",
+ "display": "browser",
+ "background_color": "#ffcf47",
+ "theme_color": "#ffdf6e",
+ "icons": [{ "src": "icon-256.png", "sizes": "256x256", "type": "image/png" }]
+}

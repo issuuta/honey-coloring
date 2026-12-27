@@ -1,0 +1,96 @@
+//go:build windows
+
+package edge
+
+// 허니 컬러링에서 더한 파일. go-webview2에는 브라우저 인자를 넘기는 곳이 없어서
+// ICoreWebView2EnvironmentOptions를 여기서 만들어 넘긴다. (scripts/webview-options.py가 빌드할 때만 끼워 넣는다)
+// 환경 변수 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS는 요즘 WebView2에서 무시되는 것을 확인했다.
+
+import (
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// BrowserArguments는 WebView2를 켤 때 함께 넘길 인자다. 창을 만들기 전에 정한다.
+var BrowserArguments string
+
+type envOptionsVtbl struct {
+	QueryInterface, AddRef, Release        ComProc
+	GetArgs, PutArgs, GetLang, PutLang     ComProc
+	GetVersion, PutVersion, GetSSO, PutSSO ComProc
+}
+
+type envOptions struct{ vtbl *envOptionsVtbl }
+
+const (
+	hrOK          = 0
+	hrNoInterface = 0x80004002
+	hrPointer     = 0x80004003
+	minVersion    = "86.0.616.0" // WebView2 첫 정식판
+)
+
+var (
+	iidUnknown    = NewGUID("{00000000-0000-0000-C000-000000000046}")
+	iidEnvOptions = NewGUID("{2FDE08A8-1E9A-4766-8C05-95A9CEB9D1C5}")
+	coTaskAlloc   = windows.NewLazySystemDLL("ole32.dll").NewProc("CoTaskMemAlloc")
+	theOptions    *envOptions
+)
+
+// 받는 쪽이 CoTaskMemFree로 지우는 문자열을 만든다
+func giveString(out **uint16, s string) uintptr {
+	if out == nil {
+		return hrPointer
+	}
+	*out = nil
+	if s == "" {
+		return hrOK
+	}
+	u, err := windows.UTF16FromString(s)
+	if err != nil {
+		return hrPointer
+	}
+	p, _, _ := coTaskAlloc.Call(uintptr(len(u) * 2))
+	if p == 0 {
+		return 0x8007000E
+	}
+	copy((*[1 << 15]uint16)(unsafe.Pointer(p))[:len(u)], u)
+	*out = (*uint16)(unsafe.Pointer(p))
+	return hrOK
+}
+
+func optionsPointer() uintptr {
+	if BrowserArguments == "" {
+		return 0
+	}
+	if theOptions == nil {
+		ignore := NewComProc(func(this, v uintptr) uintptr { return hrOK })
+		one := NewComProc(func(this uintptr) uintptr { return 1 })
+		theOptions = &envOptions{&envOptionsVtbl{
+			QueryInterface: NewComProc(func(this uintptr, iid *GUID, out *uintptr) uintptr {
+				if out == nil {
+					return hrPointer
+				}
+				if IsEqualGUID(iid, iidUnknown) || IsEqualGUID(iid, iidEnvOptions) {
+					*out = this
+					return hrOK
+				}
+				*out = 0
+				return hrNoInterface
+			}),
+			AddRef: one, Release: one,
+			GetArgs:    NewComProc(func(this uintptr, out **uint16) uintptr { return giveString(out, BrowserArguments) }),
+			GetLang:    NewComProc(func(this uintptr, out **uint16) uintptr { return giveString(out, "") }),
+			GetVersion: NewComProc(func(this uintptr, out **uint16) uintptr { return giveString(out, minVersion) }),
+			GetSSO: NewComProc(func(this uintptr, out *int32) uintptr {
+				if out == nil {
+					return hrPointer
+				}
+				*out = 0
+				return hrOK
+			}),
+			PutArgs: ignore, PutLang: ignore, PutVersion: ignore, PutSSO: ignore,
+		}}
+	}
+	return uintptr(unsafe.Pointer(theOptions))
+}

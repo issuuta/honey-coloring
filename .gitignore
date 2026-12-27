@@ -1,0 +1,23 @@
+# 서명 키와 비밀값은 절대 올리지 않음
+*.jks
+*.keystore
+*.pem
+*.p12
+keystore.properties
+.env*
+
+# 만든 결과물
+/dist/
+/windows/inject.js
+*.exe
+*.zip
+*.syso
+__pycache__/
+/shared/inject.js
+/windows/build-webview2/
+/windows/build.*
+/test/
+
+/mac/build/
+*.dmg
+/docs/manual/jua.ttf
